@@ -16,7 +16,9 @@ if TYPE_CHECKING:
 
 
 class MessageBase(BaseSQLModel):
-    conversation_id: int = Field(foreign_key="conversations.id", nullable=False)
+    conversation_id: int = Field(
+        foreign_key="conversations.id", ondelete="CASCADE", nullable=False
+    )
     wa_message_id: str = Field(
         sa_type=String(255), nullable=False, unique=True, max_length=255, min_length=1
     )
@@ -42,4 +44,6 @@ class MessageBase(BaseSQLModel):
 class Message(BaseModel, MessageBase, table=True):
     __tablename__ = "messages" # type: ignore[assignment]
     conversation: "Conversation" = Relationship(back_populates="messages")
-    media_file: Optional["MediaFile"] = Relationship(back_populates="message")
+    media_file: Optional["MediaFile"] = Relationship(
+        back_populates="message", passive_deletes="all"
+    )

@@ -35,4 +35,6 @@ class ContactBase(BaseSQLModel):
 
 class Contact(TimeStampModel, ContactBase, BaseModel, table=True):  # BD
     __tablename__ = "contacts"  # type: ignore[assignment]
-    conversations: list["Conversation"] = Relationship(back_populates="contact")
+    conversations: list["Conversation"] = Relationship(
+        back_populates="contact", passive_deletes="all"
+    )

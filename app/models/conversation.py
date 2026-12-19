@@ -32,5 +32,7 @@ class ConversationBase(BaseSQLModel):
 
 class Conversation(BaseModel, ConversationBase, TimeStampModel, table=True):
     __tablename__ = "conversations" # type: ignore[assignment]
-    messages: list["Message"] = Relationship(back_populates="conversation")
+    messages: list["Message"] = Relationship(
+        back_populates="conversation", passive_deletes="all"
+    )
     contact: "Contact" = Relationship(back_populates="conversations")
