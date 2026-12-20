@@ -216,12 +216,12 @@ class InboundService:
         ctx = await self._build_context(msg)
 
         match ctx.message_type:
-            case MessageType.TEXT:
-                return await self.save_message(ctx)
             case _ if ctx.message_type in MEDIA_MESSAGE_TYPES:
                 if prepared_media is None:
                     raise ValueError("Media not found")
                 return await self.save_media_message(ctx, prepared_media)
+            case MessageType.TEXT:
+                pass
             case MessageType.UNSUPPORTED:
                 logger.warning(
                     "Unsupported message from %s: type=%s code=%s details=%s",
@@ -230,14 +230,14 @@ class InboundService:
                     ctx.msg.error.code if ctx.msg.error else None,
                     ctx.msg.error.details if ctx.msg.error else None,
                 )
-                return await self.save_message(ctx)
             case _:
                 logger.info(
-                    "No handler for message type %s from %s",
+                    "No specialized handler for message type %s from %s",
                     ctx.msg.type.value,
                     ctx.msg.from_user.wa_id,
                 )
-                return False
+
+        return await self.save_message(ctx)
 
 
 async def process_message(msg: MessageAsync) -> None:
