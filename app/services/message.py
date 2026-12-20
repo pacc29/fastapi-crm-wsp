@@ -11,5 +11,9 @@ class MessageService:
         message = Message.model_validate(message_create)
         return await self.message_repository.create(message)
 
+    async def create_if_absent(self, message_create: MessageCreate) -> Message | None:
+        message = Message.model_validate(message_create)
+        return await self.message_repository.create_if_absent(message)
+
     async def get_by_wa_message_id(self, wa_message_id: str) -> Message | None:
         return await self.message_repository.get_by_wa_message_id(wa_message_id)

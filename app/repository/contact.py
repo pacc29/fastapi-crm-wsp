@@ -1,3 +1,4 @@
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -11,6 +12,18 @@ class ContactRepository(BaseRepository[Contact]):
         session: AsyncSession,
     ) -> None:
         super().__init__(session, Contact)
+
+    async def create_if_absent(self, contact: Contact) -> Contact | None:
+        statement = (
+            pg_insert(Contact)
+            .values(**contact.model_dump(exclude={"id"}))
+            .on_conflict_do_nothing()
+            .returning(Contact)
+        )
+
+        result = await self.session.exec(statement)
+
+        return result.scalars().first()
 
     async def get_by_wa_id(self, wa_id: str) -> Contact | None:
         statement = select(self.model).where(self.model.wa_id == wa_id)

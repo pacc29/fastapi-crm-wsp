@@ -23,22 +23,29 @@ class ContactService:
     ) -> Contact:
         contact = await self._get_contact_by_bsuid(bsuid)
 
-        if contact:
-            changed = False
-            for field, value in (
-                ("wa_id", wa_id),
-                ("name", name),
-                ("username", username),
-            ):
-                if value and getattr(contact, field) != value:
-                    setattr(contact, field, value)
-                    changed = True
+        if contact is None:
+            new_contact = Contact.model_validate(
+                ContactCreate(
+                    bsuid=bsuid, wa_id=wa_id, name=name, username=username
+                )
+            )
+            contact = await self.contact_repository.create_if_absent(new_contact)
+            if contact is None:
+                contact = await self._get_contact_by_bsuid(bsuid)
+            if contact is None:
+                raise RuntimeError(f"Unable to resolve contact for bsuid {bsuid}")
 
-            if changed:
-                contact = await self.contact_repository.update(contact)
+        changed = False
+        for field, value in (
+            ("wa_id", wa_id),
+            ("name", name),
+            ("username", username),
+        ):
+            if value and getattr(contact, field) != value:
+                setattr(contact, field, value)
+                changed = True
 
-            return contact
+        if changed:
+            contact = await self.contact_repository.update(contact)
 
-        return await self.create(
-            ContactCreate(bsuid=bsuid, wa_id=wa_id, name=name, username=username)
-        )
+        return contact

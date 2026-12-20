@@ -171,23 +171,26 @@ class InboundService:
             contact_id, at=at
         )
 
-    async def _register_message(self, message_create: MessageCreate) -> Message:
-        return await self.message_service.create(message_create)
+    async def _register_message(self, message_create: MessageCreate) -> Message | None:
+        return await self.message_service.create_if_absent(message_create)
 
     async def _register_media_file(
         self, media_file_create: MediaFileCreate
     ) -> MediaFile:
         return await self.media_file_service.create(media_file_create)
 
-    async def save_message(self, ctx: InboundContext) -> None:
+    async def save_message(self, ctx: InboundContext) -> bool:
         message_create = self._to_message_create(ctx)
 
-        await self._register_message(message_create)
+        return await self._register_message(message_create) is not None
 
     async def save_media_message(
         self, ctx: InboundContext, prepared: PreparedMedia
-    ) -> None:
+    ) -> bool:
         message = await self._register_message(self._to_message_create(ctx))
+
+        if message is None:
+            return False
 
         await self._register_media_file(
             self._to_media_file_create(
@@ -196,6 +199,7 @@ class InboundService:
                 prepared=prepared,
             )
         )
+        return True
 
     async def is_duplicate(self, wa_message_id: str) -> bool:
         return await self.message_service.get_by_wa_message_id(wa_message_id) is not None
@@ -213,11 +217,11 @@ class InboundService:
 
         match ctx.message_type:
             case MessageType.TEXT:
-                await self.save_message(ctx)
+                return await self.save_message(ctx)
             case _ if ctx.message_type in MEDIA_MESSAGE_TYPES:
                 if prepared_media is None:
                     raise ValueError("Media not found")
-                await self.save_media_message(ctx, prepared_media)
+                return await self.save_media_message(ctx, prepared_media)
             case MessageType.UNSUPPORTED:
                 logger.warning(
                     "Unsupported message from %s: type=%s code=%s details=%s",
@@ -226,7 +230,7 @@ class InboundService:
                     ctx.msg.error.code if ctx.msg.error else None,
                     ctx.msg.error.details if ctx.msg.error else None,
                 )
-                await self.save_message(ctx)
+                return await self.save_message(ctx)
             case _:
                 logger.info(
                     "No handler for message type %s from %s",
@@ -234,8 +238,6 @@ class InboundService:
                     ctx.msg.from_user.wa_id,
                 )
                 return False
-
-        return True
 
 
 async def process_message(msg: MessageAsync) -> None:
