@@ -24,6 +24,10 @@ async def save_file_to_path(
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    async with aiofiles.open(str(path), "wb") as f:
-        async for chunk in await stream:
-            await f.write(chunk)
+    try:
+        async with aiofiles.open(str(path), "wb") as f:
+            async for chunk in await stream:
+                await f.write(chunk)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise

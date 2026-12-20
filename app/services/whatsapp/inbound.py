@@ -1,7 +1,6 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 
 from pywa.types.others import MessageType
 from pywa_async.types.message import Message as MessageAsync
@@ -11,6 +10,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.common.enums.message import MessageDirection
 from app.common.storage import build_media_path, save_file_to_path
+from app.common.types import PreparedMedia
+from app.db.database import session_scope
 from app.models.contact import Contact
 from app.models.conversation import Conversation
 from app.models.media_file import MediaFile
@@ -27,6 +28,34 @@ from app.services.media_file import MediaFileService
 from app.services.message import MessageService
 
 logger = logging.getLogger(__name__)
+
+MEDIA_MESSAGE_TYPES = frozenset(
+    {
+        MessageType.AUDIO,
+        MessageType.IMAGE,
+        MessageType.VIDEO,
+        MessageType.DOCUMENT,
+        MessageType.STICKER,
+    }
+)
+
+
+async def prepare_media(msg: MessageAsync) -> PreparedMedia | None:
+    if msg.type not in MEDIA_MESSAGE_TYPES:
+        return None
+
+    media = msg.media
+    if media is None:
+        raise ValueError("Media not found")
+
+    path = build_media_path(f"inbound/{msg.type}", media.extension)
+    await save_file_to_path(media.stream(), path.absolute)
+    try:
+        file_size = path.absolute.stat().st_size
+    except BaseException:
+        path.absolute.unlink(missing_ok=True)
+        raise
+    return PreparedMedia(path=path, file_size=file_size)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,8 +138,7 @@ class InboundService:
         ctx: InboundContext,
         *,
         message_id: int,
-        absolute_path: Path,
-        relative_path: str,
+        prepared: PreparedMedia,
     ) -> MediaFileCreate:
         media = ctx.msg.media
 
@@ -119,9 +147,9 @@ class InboundService:
 
         return MediaFileCreate(
             message_id=message_id,
-            storage_path=relative_path,
+            storage_path=prepared.path.relative,
             original_filename=media.filename,
-            file_size=absolute_path.stat().st_size,
+            file_size=prepared.file_size,
             mime_type=media.mime_type,
             wa_media_id=media.id,
         )
@@ -151,66 +179,45 @@ class InboundService:
     ) -> MediaFile:
         return await self.media_file_service.create(media_file_create)
 
-    async def _save_media_message(self, ctx: InboundContext) -> None:
-        media = ctx.msg.media
-
-        if media is None:
-            raise ValueError("Media not found")
-
-        path = build_media_path(f"inbound/{ctx.message_type}", media.extension)
-
-        message = await self._register_message(self._to_message_create(ctx))
-
-        await save_file_to_path(media.stream(), path.absolute)
-
-        await self._register_media_file(
-            self._to_media_file_create(
-                ctx,
-                message_id=message.id,
-                absolute_path=path.absolute,
-                relative_path=path.relative,
-            )
-        )
-
     async def save_message(self, ctx: InboundContext) -> None:
         message_create = self._to_message_create(ctx)
 
         await self._register_message(message_create)
 
-    async def save_audio_message(self, ctx: InboundContext) -> None:
-        await self._save_media_message(ctx)
+    async def save_media_message(
+        self, ctx: InboundContext, prepared: PreparedMedia
+    ) -> None:
+        message = await self._register_message(self._to_message_create(ctx))
 
-    async def save_image_message(self, ctx: InboundContext) -> None:
-        await self._save_media_message(ctx)
+        await self._register_media_file(
+            self._to_media_file_create(
+                ctx,
+                message_id=message.id,
+                prepared=prepared,
+            )
+        )
 
-    async def save_video_message(self, ctx: InboundContext) -> None:
-        await self._save_media_message(ctx)
+    async def is_duplicate(self, wa_message_id: str) -> bool:
+        return await self.message_service.get_by_wa_message_id(wa_message_id) is not None
 
-    async def save_document_message(self, ctx: InboundContext) -> None:
-        await self._save_media_message(ctx)
-
-    async def save_sticker_message(self, ctx: InboundContext) -> None:
-        await self._save_media_message(ctx)
-
-    async def handle(self, msg: MessageAsync) -> None:
-        if await self.message_service.get_by_wa_message_id(msg.id):
-            return
+    async def handle(
+        self,
+        msg: MessageAsync,
+        *,
+        prepared_media: PreparedMedia | None = None,
+    ) -> bool:
+        if await self.is_duplicate(msg.id):
+            return False
 
         ctx = await self._build_context(msg)
 
         match ctx.message_type:
             case MessageType.TEXT:
                 await self.save_message(ctx)
-            case MessageType.AUDIO:
-                await self.save_audio_message(ctx)
-            case MessageType.IMAGE:
-                await self.save_image_message(ctx)
-            case MessageType.VIDEO:
-                await self.save_video_message(ctx)
-            case MessageType.DOCUMENT:
-                await self.save_document_message(ctx)
-            case MessageType.STICKER:
-                await self.save_sticker_message(ctx)
+            case _ if ctx.message_type in MEDIA_MESSAGE_TYPES:
+                if prepared_media is None:
+                    raise ValueError("Media not found")
+                await self.save_media_message(ctx, prepared_media)
             case MessageType.UNSUPPORTED:
                 logger.warning(
                     "Unsupported message from %s: type=%s code=%s details=%s",
@@ -226,3 +233,24 @@ class InboundService:
                     ctx.msg.type.value,
                     ctx.msg.from_user.wa_id,
                 )
+                return False
+
+        return True
+
+
+async def process_message(msg: MessageAsync) -> None:
+    async with session_scope() as session:
+        if await InboundService.from_session(session).is_duplicate(msg.id):
+            return
+
+    prepared_media = await prepare_media(msg)
+    keep_file = False
+    try:
+        async with session_scope() as session:
+            keep_file = await InboundService.from_session(session).handle(
+                msg,
+                prepared_media=prepared_media,
+            )
+    finally:
+        if prepared_media is not None and not keep_file:
+            prepared_media.path.absolute.unlink(missing_ok=True)
