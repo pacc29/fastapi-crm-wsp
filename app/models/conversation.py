@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from pywa_async.types.chat import ChatType
+from sqlalchemy import Index, text
 from sqlmodel import DateTime, Enum, Field, Relationship
 
 from app.common.enums.conversation import ConversationStatus
@@ -32,6 +33,14 @@ class ConversationBase(BaseSQLModel):
 
 class Conversation(BaseModel, ConversationBase, TimeStampModel, table=True):
     __tablename__ = "conversations" # type: ignore[assignment]
+    __table_args__ = (
+        Index(
+            "uq_conversations_one_open_per_contact",
+            "contact_id",
+            unique=True,
+            postgresql_where=text("status = 'OPEN'"),
+        ),
+    )
     messages: list["Message"] = Relationship(
         back_populates="conversation", passive_deletes="all"
     )

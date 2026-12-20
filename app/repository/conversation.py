@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col, select, update
 
 from app.common.enums.conversation import ConversationStatus
@@ -10,6 +12,23 @@ from app.models.conversation import Conversation
 class ConversationRepository(BaseRepository[Conversation]):
     def __init__(self, session):
         super().__init__(session, Conversation)
+
+    async def create_if_absent(
+        self, conversation: Conversation
+    ) -> Conversation | None:
+        statement = (
+            pg_insert(Conversation)
+            .values(**conversation.model_dump(exclude={"id"}))
+            .on_conflict_do_nothing(
+                index_elements=[self.column(Conversation.contact_id)],
+                index_where=text("status = 'OPEN'"),
+            )
+            .returning(Conversation)
+        )
+
+        result = await self.session.exec(statement)
+
+        return result.scalars().first()
 
     async def close_expired_conversations(self, contact_id: int) -> None:
         statement = (

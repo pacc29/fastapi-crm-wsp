@@ -20,13 +20,28 @@ class ConversationService:
             Conversation(contact_id=contact_id, last_inbound_message=at)
         )
 
+    async def create_if_absent(
+        self, contact_id: int, *, at: datetime
+    ) -> Conversation | None:
+        return await self.conversation_repository.create_if_absent(
+            Conversation(contact_id=contact_id, last_inbound_message=at)
+        )
+
     async def get_or_create_active_conversation(
         self, contact_id: int, *, at: datetime
     ) -> Conversation:
         conversation = await self.get_active_conversation(contact_id)
 
         if conversation is None:
-            return await self.create(contact_id, at=at)
+            conversation = await self.create_if_absent(contact_id, at=at)
+
+        if conversation is None:
+            conversation = await self.get_active_conversation(contact_id)
+
+        if conversation is None:
+            raise RuntimeError(
+                f"Unable to resolve active conversation for contact {contact_id}"
+            )
 
         if at > conversation.last_inbound_message:
             conversation.last_inbound_message = at

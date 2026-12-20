@@ -1,5 +1,7 @@
 from abc import ABC
+from typing import Any
 
+from sqlalchemy import Column
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -11,6 +13,10 @@ class BaseRepository[T: BaseModel](ABC):
         super().__init__()
         self.session = session
         self.model = model
+
+    def column(self, field: object) -> Column[Any]:
+        table = getattr(self.model, "__table__")
+        return table.c[getattr(field, "key")]
 
     async def get_by_id(self, id: int) -> T | None:
         statement = select(self.model).where(self.model.id == id)

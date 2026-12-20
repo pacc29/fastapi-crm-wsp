@@ -13,7 +13,9 @@ class MessageRepository(BaseRepository[Message]):
         statement = (
             pg_insert(Message)
             .values(**message.model_dump(exclude={"id"}))
-            .on_conflict_do_nothing(index_elements=[Message.wa_message_id])
+            .on_conflict_do_nothing(
+                index_elements=[self.column(Message.wa_message_id)]
+            )
             .returning(Message)
         )
 
