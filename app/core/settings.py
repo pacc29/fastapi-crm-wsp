@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     WHATSAPP_VALIDATE_UPDATES: bool = True
 
     MEDIA_ROOT: Path = Path("media")
+    MEDIA_MAX_BYTES: int = 100 * 1024 * 1024
 
     model_config = SettingsConfigDict(env_file=".env")
 

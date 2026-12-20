@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.common.enums.message import MessageDirection, MessageStatus, MessageType
 from app.common.storage import build_media_path, save_file_to_path
 from app.common.types import PreparedMedia
+from app.core.settings import settings
 from app.db.database import session_scope
 from app.models.contact import Contact
 from app.models.conversation import Conversation
@@ -52,7 +53,11 @@ async def prepare_media(msg: MessageAsync) -> PreparedMedia | None:
         raise ValueError("Media not found")
 
     path = build_media_path(f"inbound/{msg.type}", media.extension)
-    await save_file_to_path(media.stream(), path.absolute)
+    await save_file_to_path(
+        media.stream(),
+        path.absolute,
+        max_bytes=settings.MEDIA_MAX_BYTES,
+    )
     try:
         file_size = path.absolute.stat().st_size
     except BaseException:

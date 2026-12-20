@@ -1,9 +1,12 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 from pywa.types.others import MessageType
 from sqlalchemy import text
 from sqlmodel import func, select
 
+from app.core.settings import settings
 from app.db.database import async_session_factory, engine
 from app.models.contact import Contact
 from app.models.conversation import Conversation  # noqa: F401
@@ -119,3 +122,54 @@ async def test_text_message_saves_without_media():
 
     assert await row_counts("text-contact", "text-message") == (1, 1, 0)
     assert media_files() == set()
+
+
+@pytest.mark.parametrize(
+    ("extension", "expected_suffix"),
+    [
+        (".JPG", ".jpg"),
+        ("../../outside.jpg", ".bin"),
+        (".xyz", ".bin"),
+        (None, ".bin"),
+    ],
+)
+async def test_media_extension_is_normalized(extension, expected_suffix):
+    msg = make_message("extension-contact", "extension-message")
+    msg.media.extension = extension
+
+    await process_message(msg)
+
+    async with async_session_factory() as session:
+        media = (
+            await session.exec(
+                select(MediaFile).where(MediaFile.wa_media_id == "media-extension-message")
+            )
+        ).one()
+    storage_path = Path(media.storage_path)
+    assert storage_path.suffix == expected_suffix
+    assert storage_path.parts[0] == "inbound"
+    assert ".." not in storage_path.parts
+    assert len(media_files()) == 1
+
+
+async def test_media_download_exceeding_limit_leaves_no_rows_or_files(monkeypatch):
+    monkeypatch.setattr(settings, "MEDIA_MAX_BYTES", 15)
+    msg = make_message("limit-contact", "limit-message")
+
+    with pytest.raises(ValueError, match="maximum allowed size"):
+        await process_message(msg)
+
+    assert await row_counts("limit-contact", "limit-message") == (0, 0, 0)
+    assert media_files() == set()
+
+
+async def test_media_download_at_limit_succeeds(monkeypatch):
+    monkeypatch.setattr(settings, "MEDIA_MAX_BYTES", 23)
+    msg = make_message("exact-limit-contact", "exact-limit-message")
+
+    await process_message(msg)
+
+    assert await row_counts("exact-limit-contact", "exact-limit-message") == (1, 1, 1)
+    files = media_files()
+    assert len(files) == 1
+    assert next(iter(files)).stat().st_size == 23
