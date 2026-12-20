@@ -20,7 +20,6 @@ class ContactBase(BaseSQLModel):
     wa_id: str | None = Field(
         default=None,
         sa_type=String(15),
-        min_length=9,
         max_length=15,
         unique=True,
         index=True,
@@ -28,7 +27,7 @@ class ContactBase(BaseSQLModel):
         description="phone",
     )
     name: str | None = Field(
-        sa_type=String(50), default=None, min_length=2, max_length=50
+        sa_type=String(50), default=None, max_length=50
     )
     username: str | None = Field(default=None, sa_type=String(100))
 
