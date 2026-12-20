@@ -1,12 +1,10 @@
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Optional
 
-from pywa.types.others import MessageType
-from pywa_async.types.message_status import MessageStatusType
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import DateTime, Enum, Field, Relationship, String
 
-from app.common.enums.message import MessageDirection
+from app.common.enums.message import MessageDirection, MessageStatus, MessageType
 from app.common.mixins.base_model import BaseModel, BaseSQLModel
 from app.common.types import JsonB
 
@@ -23,12 +21,16 @@ class MessageBase(BaseSQLModel):
         sa_type=String(255), nullable=False, unique=True, max_length=255, min_length=1
     )
     direction: MessageDirection = Field(Enum(MessageDirection), nullable=False)
-    status: MessageStatusType = Field(Enum(MessageStatusType), nullable=False)
+    status: MessageStatus = Field(
+        sa_type=Enum(MessageStatus, name="messagestatustype"), nullable=False
+    )
     created_at: datetime = Field(
         sa_type=DateTime(timezone=True), nullable=False, default_factory=lambda: datetime.now(UTC)
     )
     message_type: MessageType = Field(
-        default=MessageType.TEXT, sa_type=Enum(MessageType), nullable=False
+        default=MessageType.TEXT,
+        sa_type=Enum(MessageType, name="messagetype"),
+        nullable=False,
     )
     sent_at: datetime = Field(sa_type=DateTime(timezone=True), nullable=False)
     delivered_at: datetime | None = Field(

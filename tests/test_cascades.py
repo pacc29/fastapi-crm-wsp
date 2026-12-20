@@ -1,12 +1,10 @@
 from datetime import UTC, datetime
 
 import pytest
-from pywa.types.others import MessageType
-from pywa_async.types.message_status import MessageStatusType
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
-from app.common.enums.message import MessageDirection
+from app.common.enums.message import MessageDirection, MessageStatus, MessageType
 from app.db.database import async_session_factory, session_scope
 from app.models.contact import Contact
 from app.models.conversation import Conversation
@@ -35,7 +33,7 @@ async def test_deleting_contact_cascades_to_conversation_message_and_media(
             conversation_id=conversation_id,
             wa_message_id="wamid-cascade",
             direction=MessageDirection.INBOUND,
-            status=MessageStatusType.DELIVERED,
+            status=MessageStatus.DELIVERED,
             message_type=MessageType.IMAGE,
             sent_at=now,
         )

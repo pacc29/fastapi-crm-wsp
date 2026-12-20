@@ -1,11 +1,10 @@
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from pywa_async.types.chat import ChatType
 from sqlalchemy import Index, text
 from sqlmodel import DateTime, Enum, Field, Relationship
 
-from app.common.enums.conversation import ConversationStatus
+from app.common.enums.conversation import ChatType, ConversationStatus
 from app.common.mixins.base_model import BaseModel, BaseSQLModel
 from app.common.mixins.timestamp_model import TimeStampModel
 
@@ -27,7 +26,9 @@ class ConversationBase(BaseSQLModel):
         foreign_key="contacts.id", ondelete="CASCADE", nullable=False
     )
     chat_type: ChatType = Field(
-        default=ChatType.PRIVATE, sa_type=Enum(ChatType), nullable=False
+        default=ChatType.PRIVATE,
+        sa_type=Enum(ChatType, name="chattype"),
+        nullable=False,
     )
 
 

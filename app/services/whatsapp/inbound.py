@@ -2,13 +2,12 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-from pywa.types.others import MessageType
+from pywa.types.others import MessageType as WaMessageType
 from pywa_async.types.message import Message as MessageAsync
-from pywa_async.types.message_status import MessageStatusType
 from pywa_async.types.user import User
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.common.enums.message import MessageDirection
+from app.common.enums.message import MessageDirection, MessageStatus, MessageType
 from app.common.storage import build_media_path, save_file_to_path
 from app.common.types import PreparedMedia
 from app.db.database import session_scope
@@ -40,8 +39,12 @@ MEDIA_MESSAGE_TYPES = frozenset(
 )
 
 
+def _to_message_type(value: WaMessageType) -> MessageType:
+    return MessageType[value.name]
+
+
 async def prepare_media(msg: MessageAsync) -> PreparedMedia | None:
-    if msg.type not in MEDIA_MESSAGE_TYPES:
+    if _to_message_type(msg.type) not in MEDIA_MESSAGE_TYPES:
         return None
 
     media = msg.media
@@ -91,7 +94,7 @@ class InboundContext:
 
     @property
     def message_type(self) -> MessageType:
-        return self.msg.type
+        return _to_message_type(self.msg.type)
 
 
 class InboundService:
@@ -120,9 +123,9 @@ class InboundService:
         return MessageCreate(
             conversation_id=ctx.conversation_id,
             direction=MessageDirection.INBOUND,
-            status=MessageStatusType.DELIVERED,
+            status=MessageStatus.DELIVERED,
             wa_message_id=ctx.msg.id,
-            message_type=ctx.msg.type,
+            message_type=ctx.message_type,
             sent_at=ctx.msg.timestamp,
             delivered_at=ctx.msg.timestamp,
             data={
@@ -233,7 +236,7 @@ class InboundService:
             case _:
                 logger.info(
                     "No specialized handler for message type %s from %s",
-                    ctx.msg.type.value,
+                    ctx.message_type.value,
                     ctx.msg.from_user.wa_id,
                 )
 
