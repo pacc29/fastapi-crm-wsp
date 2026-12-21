@@ -13,6 +13,7 @@ from app.models.conversation import Conversation  # noqa: F401
 from app.models.media_file import MediaFile
 from app.models.message import Message
 from app.services.whatsapp.inbound import process_message
+from sqlmodel.ext.asyncio.session import AsyncSession
 from tests.helpers import make_message, media_files
 
 
@@ -173,3 +174,29 @@ async def test_media_download_at_limit_succeeds(monkeypatch):
     files = media_files()
     assert len(files) == 1
     assert next(iter(files)).stat().st_size == 23
+
+
+async def test_media_file_removed_when_final_commit_fails(monkeypatch):
+    original_commit = AsyncSession.commit
+    commit_calls = 0
+
+    async def failing_commit(self):
+        nonlocal commit_calls
+        commit_calls += 1
+        if commit_calls == 2:
+            raise RuntimeError("commit failed")
+        await original_commit(self)
+
+    monkeypatch.setattr(AsyncSession, "commit", failing_commit)
+    msg = make_message("commit-failure-contact", "commit-failure-message")
+
+    with pytest.raises(RuntimeError, match="commit failed"):
+        await process_message(msg)
+
+    assert commit_calls == 2
+    assert await row_counts("commit-failure-contact", "commit-failure-message") == (
+        0,
+        0,
+        0,
+    )
+    assert media_files() == set()

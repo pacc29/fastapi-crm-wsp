@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import col, select, update
 
@@ -22,6 +22,24 @@ class ConversationRepository(BaseRepository[Conversation]):
             .on_conflict_do_nothing(
                 index_elements=[self.column(Conversation.contact_id)],
                 index_where=text("status = 'OPEN'"),
+            )
+            .returning(Conversation)
+        )
+
+        result = await self.session.exec(statement)
+
+        return result.scalars().first()
+
+    async def update_last_inbound_message(
+        self, conversation_id: int, at: datetime
+    ) -> Conversation | None:
+        statement = (
+            update(Conversation)
+            .where(col(Conversation.id) == conversation_id)
+            .values(
+                last_inbound_message=func.greatest(
+                    col(Conversation.last_inbound_message), at
+                )
             )
             .returning(Conversation)
         )

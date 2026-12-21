@@ -165,3 +165,51 @@ async def test_conversation_conflict_keeps_one_open_conversation():
         ).all()
     assert len(open_conversations) == 1
     assert open_conversations[0].last_inbound_message == now + timedelta(seconds=1)
+
+
+async def test_concurrent_conversation_updates_keep_latest_timestamp():
+    base = datetime.now(UTC)
+    async with session_scope() as session:
+        contact = Contact(bsuid="bsuid-timestamp-contact", name="Timestamp User")
+        session.add(contact)
+        await session.flush()
+        conversation = Conversation(
+            contact_id=contact.id, last_inbound_message=base
+        )
+        session.add(conversation)
+        await session.flush()
+        contact_id = contact.id
+        conversation_id = conversation.id
+
+    new_at = base + timedelta(seconds=10)
+    old_at = base + timedelta(seconds=5)
+    read_barrier = asyncio.Barrier(2)
+    new_committed = asyncio.Event()
+
+    async def worker(at: datetime, *, is_old: bool) -> None:
+        async with async_session_factory() as session:
+            service = ConversationService(ConversationRepository(session))
+            original_get_active = service.get_active_conversation
+
+            async def wrapped_get_active(cid: int):
+                stale_conversation = await original_get_active(cid)
+                await read_barrier.wait()
+                if is_old:
+                    await new_committed.wait()
+                return stale_conversation
+
+            service.get_active_conversation = wrapped_get_active
+            await service.get_or_create_active_conversation(contact_id, at=at)
+            await session.commit()
+            if not is_old:
+                new_committed.set()
+
+    await asyncio.gather(
+        worker(new_at, is_old=False),
+        worker(old_at, is_old=True),
+    )
+
+    async with async_session_factory() as session:
+        conversation = await session.get(Conversation, conversation_id)
+    assert conversation is not None
+    assert conversation.last_inbound_message == new_at

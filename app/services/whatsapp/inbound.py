@@ -255,12 +255,14 @@ async def process_message(msg: MessageAsync) -> None:
 
     prepared_media = await prepare_media(msg)
     keep_file = False
+    persisted = False
     try:
         async with session_scope() as session:
-            keep_file = await InboundService.from_session(session).handle(
+            persisted = await InboundService.from_session(session).handle(
                 msg,
                 prepared_media=prepared_media,
             )
+        keep_file = persisted
     finally:
         if prepared_media is not None and not keep_file:
             prepared_media.path.absolute.unlink(missing_ok=True)

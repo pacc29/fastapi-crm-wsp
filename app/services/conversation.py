@@ -44,7 +44,10 @@ class ConversationService:
             )
 
         if at > conversation.last_inbound_message:
-            conversation.last_inbound_message = at
-            return await self.conversation_repository.update(conversation)
+            updated = await self.conversation_repository.update_last_inbound_message(
+                conversation.id, at
+            )
+            if updated is not None:
+                conversation = updated
 
         return conversation
