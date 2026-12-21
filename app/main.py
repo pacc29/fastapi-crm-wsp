@@ -5,7 +5,6 @@ from fastapi import FastAPI
 from app.core.exceptions.handlers import register_exception_handlers
 from app.core.whatsapp import create_whatsapp
 from app.db.database import engine
-from app.routers.contacts import contacts_router
 from app.services.whatsapp.webhook import register_handlers
 
 
@@ -20,8 +19,6 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 register_exception_handlers(app)
-
-app.include_router(contacts_router)
 
 
 wa = create_whatsapp(app)

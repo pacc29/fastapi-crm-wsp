@@ -15,11 +15,6 @@ class ConversationService:
         await self._close_expired_conversations(contact_id)
         return await self.conversation_repository.get_active_conversation(contact_id)
 
-    async def create(self, contact_id: int, *, at: datetime) -> Conversation:
-        return await self.conversation_repository.create(
-            Conversation(contact_id=contact_id, last_inbound_message=at)
-        )
-
     async def create_if_absent(
         self, contact_id: int, *, at: datetime
     ) -> Conversation | None:

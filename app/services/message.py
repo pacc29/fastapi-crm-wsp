@@ -7,10 +7,6 @@ class MessageService:
     def __init__(self, message_repository: MessageRepository) -> None:
         self.message_repository = message_repository
 
-    async def create(self, message_create: MessageCreate) -> Message:
-        message = Message.model_validate(message_create)
-        return await self.message_repository.create(message)
-
     async def create_if_absent(self, message_create: MessageCreate) -> Message | None:
         message = Message.model_validate(message_create)
         return await self.message_repository.create_if_absent(message)
